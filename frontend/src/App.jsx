@@ -21,6 +21,7 @@ function App() {
   const [searchMode, setSearchMode] = useState('name'); // 'name' | 'phone'
   const [categoryFilter, setCategoryFilter] = useState('All');
   const [isSorted, setIsSorted] = useState(false);
+  const [resultIds, setResultIds] = useState(null); // order returned by C++ search/sort
 
   // Modals state
   const [activeTab, setActiveTab] = useState('dashboard');
@@ -49,6 +50,7 @@ function App() {
   const fetchContacts = useCallback(async () => {
     setIsLoading(true);
     setError(null);
+    setResultIds(null);
     try {
       const data = await contactApi.getContacts();
       if (data.success) {
@@ -90,7 +92,7 @@ function App() {
       }
 
       if (data.success) {
-        setContacts(data.contacts || []);
+        setResultIds((data.contacts || []).map(c => c.id));
         setIsSorted(false);
       } else {
         setError(data.message || 'Search operation failed');
@@ -117,7 +119,7 @@ function App() {
     try {
       const data = await contactApi.sortByName();
       if (data.success) {
-        setContacts(data.contacts || []);
+        setResultIds((data.contacts || []).map(c => c.id));
         setIsSorted(true);
         showToast('Contacts sorted alphabetically A-Z via C++ std::sort()', 'info');
       }
@@ -136,6 +138,7 @@ function App() {
       if (res.success && res.contact) {
         showToast('Contact added successfully', 'success');
         setIsAddModalOpen(false);
+        setResultIds(null);
         setContacts(prev => [res.contact, ...prev.filter(c => c.id !== res.contact.id)]);
       } else {
         showToast(res.message || 'Failed to add contact', 'error');
@@ -177,15 +180,13 @@ function App() {
     const targetId = deletingContact.id;
     try {
       await contactApi.deleteContact(targetId);
-    } catch (err) {
-      console.warn('Delete request completed:', err);
-    } finally {
-      showToast('Contact deleted successfully', 'success');
       setContacts(prev => prev.filter(c => c.id !== targetId));
-      if (viewingContact && viewingContact.id === targetId) {
-        setViewingContact(null);
-      }
+      if (viewingContact?.id === targetId) setViewingContact(null);
       setDeletingContact(null);
+      showToast('Contact deleted successfully');
+    } catch (err) {
+      showToast(err.response?.data?.message || 'Error deleting contact', 'error');
+    } finally {
       setIsSubmitting(false);
     }
   };
@@ -204,12 +205,13 @@ function App() {
       <div className="main-wrapper">
         <Navbar
           backendConnected={backendConnected}
-          contactCount={contacts.length}
+          search={{ searchQuery, setSearchQuery, searchMode, setSearchMode, categoryFilter, setCategoryFilter, isSorted, onSearchSubmit: handleSearchSubmit, onSortClick: handleSortClick, onResetSearch: handleResetSearch }}
         />
 
         <main className="content-body">
           <Dashboard
             contacts={contacts}
+            resultIds={resultIds}
             isLoading={isLoading}
             error={error}
             searchQuery={searchQuery}

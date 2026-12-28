@@ -19,12 +19,6 @@ private:
     bool useLocalStorageFallback;
     std::string localStorageFilePath;
 
-    // Helper methods for Firestore REST API interaction
-    std::string httpGet(const std::string& url);
-    std::string httpPost(const std::string& url, const std::string& jsonBody);
-    std::string httpPatch(const std::string& url, const std::string& jsonBody);
-    bool httpDelete(const std::string& url);
-
     // Helpers for local JSON file persistence fallback
     std::vector<Contact> loadFromLocalStorage();
     bool saveToLocalStorage(const std::vector<Contact>& contacts);

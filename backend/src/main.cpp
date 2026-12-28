@@ -3,6 +3,7 @@
 #define CROW_USE_BOOST 0
 
 #include "crow.h"
+#include "crow/middlewares/cors.h"
 
 #ifdef DELETE
 #undef DELETE
@@ -15,15 +16,12 @@
 #include <memory>
 #include <cstdlib>
 
-// Utility function to attach CORS headers to Crow responses
-void addCorsHeaders(crow::response& res) {
-    res.set_header("Access-Control-Allow-Origin", "*");
-    res.set_header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
-    res.set_header("Access-Control-Allow-Headers", "Content-Type, Authorization");
-}
-
 int main() {
-    crow::SimpleApp app;
+    crow::App<crow::CORSHandler> app;
+    app.get_middleware<crow::CORSHandler>().global()
+        .origin("*")
+        .methods("GET"_method, "POST"_method, "PUT"_method, "DELETE"_method, "OPTIONS"_method)
+        .headers("Content-Type", "Authorization");
 
     // Initialize Services
     auto firestoreService = std::make_shared<FirestoreService>();
@@ -46,7 +44,6 @@ int main() {
     CROW_ROUTE(app, "/api/<path>").methods(crow::HTTPMethod::OPTIONS)
     ([](const crow::request& req, std::string path) {
         crow::response res;
-        addCorsHeaders(res);
         res.code = 200;
         return res;
     });
@@ -57,7 +54,6 @@ int main() {
     CROW_ROUTE(app, "/api/health").methods(crow::HTTPMethod::GET)
     ([](const crow::request& req) {
         crow::response res;
-        addCorsHeaders(res);
         nlohmann::json responseJson = {
             {"success", true},
             {"message", "Contact Management API is running"},
@@ -74,8 +70,8 @@ int main() {
     // --------------------------------------------------
     CROW_ROUTE(app, "/api/contacts").methods(crow::HTTPMethod::GET, crow::HTTPMethod::POST, crow::HTTPMethod::OPTIONS)
     ([&contactService](const crow::request& req) {
+        try {
         crow::response res;
-        addCorsHeaders(res);
         res.set_header("Content-Type", "application/json");
 
         if (req.method == crow::HTTPMethod::OPTIONS) {
@@ -152,6 +148,13 @@ int main() {
 
         res.code = 405;
         return res;
+        } catch (const std::exception& e) {
+            crow::response res;
+            res.set_header("Content-Type", "application/json");
+            res.code = 502;
+            res.write(nlohmann::json{{"success", false}, {"message", e.what()}}.dump());
+            return res;
+        }
     });
 
     // --------------------------------------------------
@@ -159,8 +162,8 @@ int main() {
     // --------------------------------------------------
     CROW_ROUTE(app, "/api/contacts/search/name").methods(crow::HTTPMethod::GET, crow::HTTPMethod::OPTIONS)
     ([&contactService](const crow::request& req) {
+        try {
         crow::response res;
-        addCorsHeaders(res);
         res.set_header("Content-Type", "application/json");
 
         if (req.method == crow::HTTPMethod::OPTIONS) {
@@ -184,6 +187,13 @@ int main() {
         res.code = 200;
         res.write(responseJson.dump(4));
         return res;
+        } catch (const std::exception& e) {
+            crow::response res;
+            res.set_header("Content-Type", "application/json");
+            res.code = 502;
+            res.write(nlohmann::json{{"success", false}, {"message", e.what()}}.dump());
+            return res;
+        }
     });
 
     // --------------------------------------------------
@@ -191,8 +201,8 @@ int main() {
     // --------------------------------------------------
     CROW_ROUTE(app, "/api/contacts/search/phone").methods(crow::HTTPMethod::GET, crow::HTTPMethod::OPTIONS)
     ([&contactService](const crow::request& req) {
+        try {
         crow::response res;
-        addCorsHeaders(res);
         res.set_header("Content-Type", "application/json");
 
         if (req.method == crow::HTTPMethod::OPTIONS) {
@@ -216,6 +226,13 @@ int main() {
         res.code = 200;
         res.write(responseJson.dump(4));
         return res;
+        } catch (const std::exception& e) {
+            crow::response res;
+            res.set_header("Content-Type", "application/json");
+            res.code = 502;
+            res.write(nlohmann::json{{"success", false}, {"message", e.what()}}.dump());
+            return res;
+        }
     });
 
     // --------------------------------------------------
@@ -223,8 +240,8 @@ int main() {
     // --------------------------------------------------
     CROW_ROUTE(app, "/api/contacts/sort/name").methods(crow::HTTPMethod::GET, crow::HTTPMethod::OPTIONS)
     ([&contactService](const crow::request& req) {
+        try {
         crow::response res;
-        addCorsHeaders(res);
         res.set_header("Content-Type", "application/json");
 
         if (req.method == crow::HTTPMethod::OPTIONS) {
@@ -248,6 +265,13 @@ int main() {
         res.code = 200;
         res.write(responseJson.dump(4));
         return res;
+        } catch (const std::exception& e) {
+            crow::response res;
+            res.set_header("Content-Type", "application/json");
+            res.code = 502;
+            res.write(nlohmann::json{{"success", false}, {"message", e.what()}}.dump());
+            return res;
+        }
     });
 
     // --------------------------------------------------
@@ -256,8 +280,8 @@ int main() {
     CROW_ROUTE(app, "/api/contacts/<string>")
     .methods(crow::HTTPMethod::GET, crow::HTTPMethod::PUT, crow::HTTPMethod::DELETE, crow::HTTPMethod::OPTIONS)
     ([&contactService](const crow::request& req, std::string id) {
+        try {
         crow::response res;
-        addCorsHeaders(res);
         res.set_header("Content-Type", "application/json");
 
         if (req.method == crow::HTTPMethod::OPTIONS) {
@@ -350,6 +374,13 @@ int main() {
 
         res.code = 405;
         return res;
+        } catch (const std::exception& e) {
+            crow::response res;
+            res.set_header("Content-Type", "application/json");
+            res.code = 502;
+            res.write(nlohmann::json{{"success", false}, {"message", e.what()}}.dump());
+            return res;
+        }
     });
 
     app.port(port).multithreaded().run();

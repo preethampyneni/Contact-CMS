@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <algorithm>
 #include <filesystem>
+#include <stdexcept>
 
 #ifdef HAS_LIBCURL
 #include <curl/curl.h>
@@ -52,135 +53,43 @@ FirestoreService::FirestoreService(const std::string& projId, const std::string&
     useLocalStorageFallback = projectId.empty();
 }
 
-std::string FirestoreService::httpGet(const std::string& url) {
+// Sends one Firestore request. Throws on transport errors and on non-2xx replies.
+// A 404 returns "" when allowMissing is set.
+static std::string sendRequest(const std::string& method, const std::string& url, const std::string& apiKey,
+                               const std::string& body = "", bool allowMissing = false) {
 #ifdef HAS_LIBCURL
     CURL* curl = curl_easy_init();
-    if (!curl) return "";
+    if (!curl) throw std::runtime_error("Could not start the database request");
 
-    std::string readBuffer;
+    std::string reply;
     std::string fullUrl = url;
     if (!apiKey.empty()) {
-        fullUrl += (fullUrl.find('?') == std::string::npos ? "?" : "&") + std::string("key=") + apiKey;
+        fullUrl += (fullUrl.find('?') == std::string::npos ? "?key=" : "&key=") + apiKey;
     }
-
+    struct curl_slist* headers = curl_slist_append(nullptr, "Content-Type: application/json");
     curl_easy_setopt(curl, CURLOPT_URL, fullUrl.c_str());
-    curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, CurlWriteCallback);
-    curl_easy_setopt(curl, CURLOPT_WRITEDATA, &readBuffer);
-    curl_easy_setopt(curl, CURLOPT_TIMEOUT, 10L);
-    curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 0L);
-
-    CURLcode res = curl_easy_perform(curl);
-    curl_easy_cleanup(curl);
-
-    if (res != CURLE_OK) {
-        std::cerr << "[FirestoreService] HTTP GET failed: " << curl_easy_strerror(res) << std::endl;
-        return "";
-    }
-    return readBuffer;
-#else
-    return "";
-#endif
-}
-
-std::string FirestoreService::httpPost(const std::string& url, const std::string& jsonBody) {
-#ifdef HAS_LIBCURL
-    CURL* curl = curl_easy_init();
-    if (!curl) return "";
-
-    std::string readBuffer;
-    std::string fullUrl = url;
-    if (!apiKey.empty()) {
-        fullUrl += (fullUrl.find('?') == std::string::npos ? "?" : "&") + std::string("key=") + apiKey;
-    }
-
-    struct curl_slist* headers = NULL;
-    headers = curl_slist_append(headers, "Content-Type: application/json");
-
-    curl_easy_setopt(curl, CURLOPT_URL, fullUrl.c_str());
-    curl_easy_setopt(curl, CURLOPT_POSTFIELDS, jsonBody.c_str());
+    curl_easy_setopt(curl, CURLOPT_CUSTOMREQUEST, method.c_str());
     curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
+    if (!body.empty()) curl_easy_setopt(curl, CURLOPT_POSTFIELDS, body.c_str());
     curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, CurlWriteCallback);
-    curl_easy_setopt(curl, CURLOPT_WRITEDATA, &readBuffer);
+    curl_easy_setopt(curl, CURLOPT_WRITEDATA, &reply);
     curl_easy_setopt(curl, CURLOPT_TIMEOUT, 10L);
-    curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 0L);
 
     CURLcode res = curl_easy_perform(curl);
+    long status = 0;
+    curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
     curl_slist_free_all(headers);
     curl_easy_cleanup(curl);
 
-    if (res != CURLE_OK) {
-        std::cerr << "[FirestoreService] HTTP POST failed: " << curl_easy_strerror(res) << std::endl;
-        return "";
+    if (res != CURLE_OK) throw std::runtime_error(std::string("Database unreachable: ") + curl_easy_strerror(res));
+    if (status == 404 && allowMissing) return "";
+    if (status < 200 || status >= 300) {
+        std::cerr << "[FirestoreService] " << method << " returned " << status << ": " << reply << std::endl;
+        throw std::runtime_error("Database request failed with status " + std::to_string(status));
     }
-    return readBuffer;
+    return reply;
 #else
-    return "";
-#endif
-}
-
-std::string FirestoreService::httpPatch(const std::string& url, const std::string& jsonBody) {
-#ifdef HAS_LIBCURL
-    CURL* curl = curl_easy_init();
-    if (!curl) return "";
-
-    std::string readBuffer;
-    std::string fullUrl = url;
-    if (!apiKey.empty()) {
-        fullUrl += (fullUrl.find('?') == std::string::npos ? "?" : "&") + std::string("key=") + apiKey;
-    }
-
-    struct curl_slist* headers = NULL;
-    headers = curl_slist_append(headers, "Content-Type: application/json");
-
-    curl_easy_setopt(curl, CURLOPT_URL, fullUrl.c_str());
-    curl_easy_setopt(curl, CURLOPT_CUSTOMREQUEST, "PATCH");
-    curl_easy_setopt(curl, CURLOPT_POSTFIELDS, jsonBody.c_str());
-    curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
-    curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, CurlWriteCallback);
-    curl_easy_setopt(curl, CURLOPT_WRITEDATA, &readBuffer);
-    curl_easy_setopt(curl, CURLOPT_TIMEOUT, 10L);
-    curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 0L);
-
-    CURLcode res = curl_easy_perform(curl);
-    curl_slist_free_all(headers);
-    curl_easy_cleanup(curl);
-
-    if (res != CURLE_OK) {
-        std::cerr << "[FirestoreService] HTTP PATCH failed: " << curl_easy_strerror(res) << std::endl;
-        return "";
-    }
-    return readBuffer;
-#else
-    return "";
-#endif
-}
-
-bool FirestoreService::httpDelete(const std::string& url) {
-#ifdef HAS_LIBCURL
-    CURL* curl = curl_easy_init();
-    if (!curl) return false;
-
-    std::string readBuffer;
-    std::string fullUrl = url;
-    if (!apiKey.empty()) {
-        fullUrl += (fullUrl.find('?') == std::string::npos ? "?" : "&") + std::string("key=") + apiKey;
-    }
-
-    curl_easy_setopt(curl, CURLOPT_URL, fullUrl.c_str());
-    curl_easy_setopt(curl, CURLOPT_CUSTOMREQUEST, "DELETE");
-    curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, CurlWriteCallback);
-    curl_easy_setopt(curl, CURLOPT_WRITEDATA, &readBuffer);
-    curl_easy_setopt(curl, CURLOPT_TIMEOUT, 10L);
-    curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 0L);
-
-    CURLcode res = curl_easy_perform(curl);
-    long response_code = 0;
-    curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &response_code);
-    curl_easy_cleanup(curl);
-
-    return (res == CURLE_OK && (response_code == 200 || response_code == 204));
-#else
-    return false;
+    throw std::runtime_error("This build has no libcurl, so it cannot reach Firestore");
 #endif
 }
 
@@ -282,8 +191,8 @@ bool FirestoreService::createContact(const Contact& contact) {
 
     std::string url = databaseUrl + "/contacts?documentId=" + contact.id;
     nlohmann::json body = contactToFirestoreFields(contact);
-    std::string response = httpPost(url, body.dump());
-    return !response.empty();
+    sendRequest("POST", url, apiKey, body.dump());
+    return true;
 }
 
 std::vector<Contact> FirestoreService::getContacts() {
@@ -291,26 +200,17 @@ std::vector<Contact> FirestoreService::getContacts() {
         return loadFromLocalStorage();
     }
 
-    std::string url = databaseUrl + "/contacts";
-    std::string responseStr = httpGet(url);
     std::vector<Contact> contacts;
-
-    if (responseStr.empty()) {
-        // Fallback to local storage if network or API key fails
-        return loadFromLocalStorage();
-    }
-
-    try {
-        nlohmann::json resJson = nlohmann::json::parse(responseStr);
-        if (resJson.contains("documents") && resJson["documents"].is_array()) {
-            for (const auto& doc : resJson["documents"]) {
-                contacts.push_back(firestoreDocToContact(doc));
-            }
+    std::string pageToken;
+    do {
+        std::string url = databaseUrl + "/contacts?pageSize=300";
+        if (!pageToken.empty()) url += "&pageToken=" + pageToken;
+        nlohmann::json page = nlohmann::json::parse(sendRequest("GET", url, apiKey));
+        if (page.contains("documents")) {
+            for (const auto& doc : page["documents"]) contacts.push_back(firestoreDocToContact(doc));
         }
-    } catch (const std::exception& e) {
-        std::cerr << "[FirestoreService] JSON parse error: " << e.what() << std::endl;
-        return loadFromLocalStorage();
-    }
+        pageToken = page.value("nextPageToken", "");
+    } while (!pageToken.empty());
 
     return contacts;
 }
@@ -327,18 +227,10 @@ bool FirestoreService::getContactById(const std::string& id, Contact& outContact
         return false;
     }
 
-    std::string url = databaseUrl + "/contacts/" + id;
-    std::string responseStr = httpGet(url);
-    if (responseStr.empty()) return false;
-
-    try {
-        nlohmann::json doc = nlohmann::json::parse(responseStr);
-        if (doc.contains("fields")) {
-            outContact = firestoreDocToContact(doc);
-            return true;
-        }
-    } catch (...) {}
-    return false;
+    std::string reply = sendRequest("GET", databaseUrl + "/contacts/" + id, apiKey, "", true);
+    if (reply.empty()) return false;
+    outContact = firestoreDocToContact(nlohmann::json::parse(reply));
+    return true;
 }
 
 bool FirestoreService::updateContact(const std::string& id, const Contact& contact) {
@@ -361,26 +253,24 @@ bool FirestoreService::updateContact(const std::string& id, const Contact& conta
 
     std::string url = databaseUrl + "/contacts/" + id;
     nlohmann::json body = contactToFirestoreFields(contact);
-    std::string responseStr = httpPatch(url, body.dump());
-    return !responseStr.empty();
+    sendRequest("PATCH", url, apiKey, body.dump());
+    return true;
 }
 
 bool FirestoreService::deleteContact(const std::string& id) {
     if (id.empty()) return true;
 
-    if (!useLocalStorageFallback && !databaseUrl.empty()) {
-        std::string url = databaseUrl + "/contacts/" + id;
-        httpDelete(url);
+    if (!useLocalStorageFallback) {
+        sendRequest("DELETE", databaseUrl + "/contacts/" + id, apiKey);
+        return true;
     }
 
-    // Always clean up local storage file if present
     auto contacts = loadFromLocalStorage();
     auto it = std::remove_if(contacts.begin(), contacts.end(),
                              [&id](const Contact& c) { return c.id == id; });
     if (it != contacts.end()) {
         contacts.erase(it, contacts.end());
-        saveToLocalStorage(contacts);
+        return saveToLocalStorage(contacts);
     }
-
-    return true; // Always return true for idempotent delete
+    return true; // Deleting a missing contact is still a success
 }

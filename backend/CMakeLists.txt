@@ -30,3 +30,14 @@ endif()
 set_target_properties(contact_backend PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
 )
+
+# libcurl is needed to reach Firestore
+find_package(CURL)
+if(CURL_FOUND)
+    target_compile_definitions(contact_backend PRIVATE HAS_LIBCURL)
+    target_link_libraries(contact_backend PRIVATE CURL::libcurl)
+else()
+    message(WARNING "libcurl not found: the backend can only use local JSON storage")
+endif()
+find_package(Threads REQUIRED)
+target_link_libraries(contact_backend PRIVATE Threads::Threads)

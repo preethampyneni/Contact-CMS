@@ -3,20 +3,7 @@ import { LayoutDashboard, UserPlus, Code } from 'lucide-react';
 
 const Sidebar = ({ activeTab, setActiveTab, openAddModal, stats }) => {
   return (
-    <aside style={{
-      width: '260px',
-      background: 'rgba(15, 23, 42, 0.95)',
-      borderRight: '1px solid rgba(255, 255, 255, 0.08)',
-      padding: '1.5rem 1rem',
-      display: 'flex',
-      flexDirection: 'column',
-      justifyContent: 'space-between',
-      position: 'fixed',
-      top: 0,
-      bottom: 0,
-      left: 0,
-      zIndex: 50
-    }}>
+    <aside className="sidebar">
       <div>
         {/* Brand / Logo */}
         <div style={{ padding: '0 0.5rem 1.5rem 0.5rem', borderBottom: '1px solid rgba(255, 255, 255, 0.08)' }}>
@@ -33,11 +20,11 @@ const Sidebar = ({ activeTab, setActiveTab, openAddModal, stats }) => {
               fontSize: '0.9rem',
               color: '#fff'
             }}>
-              CMS
+              C
             </div>
             <div>
               <h2 style={{ fontSize: '0.95rem', fontWeight: 700, color: '#f8fafc' }}>Contact CMS</h2>
-              <span style={{ fontSize: '0.7rem', color: '#64748b' }}>C++ DSA & Firestore</span>
+              <span style={{ fontSize: '0.7rem', color: '#64748b' }}>Manage, organize, connect</span>
             </div>
           </div>
         </div>
@@ -55,11 +42,11 @@ const Sidebar = ({ activeTab, setActiveTab, openAddModal, stats }) => {
 
           <button
             onClick={openAddModal}
-            className="btn btn-accent"
+            className="btn btn-secondary"
             style={{ width: '100%', justifyContent: 'flex-start', padding: '0.75rem 1rem', marginTop: '0.25rem' }}
           >
             <UserPlus size={18} />
-            + Add Contact
+            Add Contact
           </button>
         </nav>
 

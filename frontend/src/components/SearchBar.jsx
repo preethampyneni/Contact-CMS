@@ -26,8 +26,8 @@ const SearchBar = ({
             onChange={(e) => setSearchMode(e.target.value)}
             style={{ width: '150px', flexShrink: 0 }}
           >
-            <option value="name">Search Name ▼</option>
-            <option value="phone">Search Phone ▼</option>
+            <option value="name">Search Name</option>
+            <option value="phone">Search Phone</option>
           </select>
 
           {/* Input field */}
